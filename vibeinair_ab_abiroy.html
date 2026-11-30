@@ -1,0 +1,1943 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vibeinair Ab — Вебинарная платформа ABIROY</title>
+
+  <!-- Шрифт Inter (чистый геометрический гротеск в стиле брендбука ABIROY) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            abiroy: {
+              red: '#B4232C',
+              redHover: '#961C24',
+              graphite: '#1C1E21',
+              steel: '#6B7280',
+              surface: '#F4F5F7',
+              border: '#E2E5E9',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- LiveKit Client SDK v2 (UMD) -->
+  <script src="https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.umd.min.js"></script>
+
+  <style>
+    body {
+      background-color: #FFFFFF;
+      color: #1C1E21;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Строгий скроллбар */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F4F5F7;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 2px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+
+    /* Видео-контейнеры */
+    .lk-video-el {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background-color: #1C1E21;
+    }
+    .lk-screen-el {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background-color: #111315;
+    }
+
+    /* Анимация тостов */
+    @keyframes fadeSlideDown {
+      from { opacity: 0; transform: translate(-50%, -8px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-in {
+      animation: fadeSlideDown 0.2s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-white text-abiroy-graphite">
+
+  <!-- Контейнер уведомлений (Toast) -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-full max-w-md px-4"></div>
+
+  <!-- Модальное окно подтверждения (вместо confirm()) -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+    <div class="bg-white border border-abiroy-border rounded-sm max-w-md w-full p-6 shadow-lg">
+      <div class="text-xs font-bold uppercase tracking-widest text-abiroy-red mb-2">ПОДТВЕРЖДЕНИЕ ДЕЙСТВИЯ</div>
+      <h3 id="confirm-title" class="text-lg font-bold text-abiroy-graphite mb-2">Удалить вебинар?</h3>
+      <p id="confirm-text" class="text-sm text-abiroy-steel mb-6">Это действие нельзя отменить.</p>
+      <div class="flex items-center justify-end gap-3">
+        <button id="confirm-cancel-btn" type="button" class="px-4 py-2 text-sm font-semibold text-abiroy-graphite bg-abiroy-surface border border-abiroy-border rounded-sm hover:bg-gray-200 transition-colors">
+          Отмена
+        </button>
+        <button id="confirm-ok-btn" type="button" class="px-4 py-2 text-sm font-semibold text-white bg-abiroy-red rounded-sm hover:bg-abiroy-redHover transition-colors">
+          Подтвердить
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно входа в Админ-панель (PIN: 1998) -->
+  <div id="pin-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+    <div class="bg-white border border-abiroy-border rounded-sm max-w-sm w-full p-6 shadow-lg">
+      <div class="text-xs font-bold uppercase tracking-widest text-abiroy-red mb-1">ДОСТУП АДМИНИСТРАТОРА</div>
+      <h3 class="text-lg font-bold text-abiroy-graphite mb-1">Вход в панель управления</h3>
+      <p class="text-xs text-abiroy-steel mb-5">Введите корпоративный PIN-код для управления сессиями и базой участников.</p>
+      <form id="pin-form" class="space-y-4">
+        <input
+          id="pin-input"
+          type="password"
+          inputmode="numeric"
+          maxlength="8"
+          placeholder="PIN-код"
+          class="w-full px-3.5 py-2.5 text-center text-lg font-bold tracking-[0.3em] border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite"
+          required
+        />
+        <p id="pin-error" class="hidden text-xs font-semibold text-abiroy-red">Неверный PIN-код. Попробуйте снова.</p>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button id="pin-cancel-btn" type="button" class="px-4 py-2 text-sm font-semibold text-abiroy-graphite bg-abiroy-surface border border-abiroy-border rounded-sm hover:bg-gray-200">
+            Отмена
+          </button>
+          <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-abiroy-graphite rounded-sm hover:bg-black">
+            Войти
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- ВЕРХНЯЯ ШАПКА (ОБЩАЯ ДЛЯ ПОРТАЛА, РЕГИСТРАЦИИ И АДМИНКИ)              -->
+  <!-- ===================================================================== -->
+  <header id="main-header" class="border-b border-abiroy-border bg-white sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <!-- Логотип ABIROY + рубрикатор -->
+      <button id="logo-home-btn" type="button" class="flex items-center gap-3 text-left group">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-7 bg-abiroy-red inline-block"></span>
+          <span class="font-extrabold text-xl tracking-tight text-abiroy-graphite">ABIROY</span>
+        </div>
+        <div class="hidden sm:block h-5 w-px bg-abiroy-border"></div>
+        <div class="hidden sm:block">
+          <div class="text-[10px] font-bold uppercase tracking-[0.14em] text-abiroy-steel leading-none">МЕТОД ABIROY / ВЕБИНАРНАЯ ПЛАТФОРМА</div>
+          <div class="text-xs font-semibold text-abiroy-graphite mt-0.5">Vibeinair Ab · Операционный инжиниринг</div>
+        </div>
+      </button>
+
+      <!-- Правые кнопки навигации -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <span id="fb-status-pill" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold bg-abiroy-surface border border-abiroy-border rounded-sm text-abiroy-steel">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+          <span>Подключение...</span>
+        </span>
+        <button id="nav-portal-btn" type="button" class="hidden px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-abiroy-graphite bg-abiroy-surface border border-abiroy-border rounded-sm hover:bg-gray-200 transition-colors">
+          Расписание
+        </button>
+        <button id="nav-admin-btn" type="button" class="px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-white bg-abiroy-graphite rounded-sm hover:bg-black transition-colors">
+          Админ-панель
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- ВИД 1: ПОРТАЛ / РАСПИСАНИЕ ВЕБИНАРОВ (DEFAULT)                        -->
+  <!-- ===================================================================== -->
+  <main id="view-portal" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
+    <!-- Заголовочный блок в стиле PDF -->
+    <div class="border-b border-abiroy-border pb-8 mb-8">
+      <div class="text-xs font-bold uppercase tracking-[0.16em] text-abiroy-red mb-2">01 · КОРПОРАТИВНЫЕ СЕССИИ</div>
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+        <div class="max-w-3xl">
+          <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight text-abiroy-graphite leading-tight">
+            Вебинары и рабочие сессии ABIROY
+          </h1>
+          <p class="text-sm sm:text-base text-abiroy-steel mt-3 leading-relaxed">
+            Закрытая площадка для руководителей производственных предприятий. Разбираем практику повышения операционной эффективности по трём контурам: <strong>Кадры — Оборудование — Процессы</strong>.
+          </p>
+        </div>
+        <!-- Три контура К-О-П -->
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button type="button" data-filter="ALL" class="contour-filter-btn px-3 py-1.5 text-xs font-bold uppercase tracking-wider rounded-sm border border-abiroy-graphite bg-abiroy-graphite text-white">
+            Все контуры
+          </button>
+          <button type="button" data-filter="КАДРЫ" class="contour-filter-btn px-3 py-1.5 text-xs font-bold uppercase tracking-wider rounded-sm border border-abiroy-border bg-white text-abiroy-graphite hover:bg-abiroy-surface">
+            К · Кадры
+          </button>
+          <button type="button" data-filter="ОБОРУДОВАНИЕ" class="contour-filter-btn px-3 py-1.5 text-xs font-bold uppercase tracking-wider rounded-sm border border-abiroy-border bg-white text-abiroy-graphite hover:bg-abiroy-surface">
+            О · Оборудование
+          </button>
+          <button type="button" data-filter="ПРОЦЕССЫ" class="contour-filter-btn px-3 py-1.5 text-xs font-bold uppercase tracking-wider rounded-sm border border-abiroy-border bg-white text-abiroy-graphite hover:bg-abiroy-surface">
+            П · Процессы
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Предупреждение, если LiveKit ещё не настроен -->
+    <div id="portal-lk-banner" class="hidden mb-8 p-4 bg-abiroy-surface border-l-4 border-abiroy-red flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <div class="text-xs font-bold uppercase tracking-wider text-abiroy-red">Требуется настройка видеотранспорта</div>
+        <p class="text-sm text-abiroy-graphite mt-0.5">Укажите ключи LiveKit Cloud в разделе «Админ-панель → 03 Настройки LiveKit Cloud», чтобы запускать видеосессии на 50+ участников.</p>
+      </div>
+      <button id="portal-open-admin-btn" type="button" class="px-4 py-2 text-xs font-bold uppercase tracking-wider bg-abiroy-graphite text-white rounded-sm hover:bg-black shrink-0">
+        Настроить LiveKit
+      </button>
+    </div>
+
+    <!-- Список вебинаров -->
+    <div id="portal-webinars-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <!-- Карточки рендерятся динамически -->
+    </div>
+
+    <!-- Пустое состояние -->
+    <div id="portal-empty-state" class="hidden border border-abiroy-border bg-abiroy-surface p-10 text-center rounded-sm">
+      <div class="text-xs font-bold uppercase tracking-widest text-abiroy-steel mb-2">РАСПИСАНИЕ ПУСТО</div>
+      <h3 class="text-lg font-bold text-abiroy-graphite">Активных вебинаров пока нет</h3>
+      <p class="text-sm text-abiroy-steel mt-1 max-w-md mx-auto">Откройте «Админ-панель» (PIN по умолчанию: 1998), чтобы запланировать первую сессию или запустить несколько параллельных вебинаров.</p>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- ВИД 2: БРЕНДИРОВАННАЯ СТРАНИЦА РЕГИСТРАЦИИ (?event=ID)                -->
+  <!-- ===================================================================== -->
+  <main id="view-registration" class="hidden flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
+    <div class="mb-6">
+      <button id="reg-back-btn" type="button" class="text-xs font-bold uppercase tracking-wider text-abiroy-steel hover:text-abiroy-graphite flex items-center gap-1.5">
+        <span>←</span> <span>Все вебинары</span>
+      </button>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <!-- Левая колонка: Описание вебинара -->
+      <div class="lg:col-span-7 space-y-6">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span id="reg-contour-badge" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider rounded-sm bg-abiroy-red text-white">КАДРЫ</span>
+          <span id="reg-status-badge" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider rounded-sm bg-abiroy-surface border border-abiroy-border text-abiroy-graphite">Запланирован</span>
+        </div>
+
+        <h1 id="reg-title" class="text-2xl sm:text-4xl font-extrabold tracking-tight text-abiroy-graphite leading-tight">
+          Загрузка вебинара...
+        </h1>
+
+        <p id="reg-description" class="text-sm sm:text-base text-abiroy-steel leading-relaxed whitespace-pre-line"></p>
+
+        <!-- Блок метаданных в стиле таблицы PDF -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 border border-abiroy-border bg-abiroy-surface rounded-sm divide-y sm:divide-y-0 sm:divide-x divide-abiroy-border">
+          <div class="p-4">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-abiroy-steel">ДАТА И ВРЕМЯ</div>
+            <div id="reg-datetime" class="text-base font-bold text-abiroy-graphite mt-1">—</div>
+          </div>
+          <div class="p-4">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-abiroy-steel">СПИКЕР / ЭКСПЕРТ</div>
+            <div id="reg-speaker" class="text-base font-bold text-abiroy-graphite mt-1">—</div>
+          </div>
+        </div>
+
+        <div class="border-t border-abiroy-border pt-5 text-xs text-abiroy-steel leading-relaxed">
+          <strong class="text-abiroy-graphite">Формат участия:</strong> закрытая онлайн-сессия на базе платформы Vibeinair Ab. Подключение напрямую в браузере без установки программ. Возможность задать вопросы спикеру и запросить выход в эфир.
+        </div>
+      </div>
+
+      <!-- Правая колонка: Форма регистрации / Подтверждение -->
+      <div class="lg:col-span-5 bg-abiroy-surface border border-abiroy-border rounded-sm p-6 sm:p-8">
+        <!-- Форма -->
+        <div id="reg-form-container">
+          <div class="text-xs font-bold uppercase tracking-[0.14em] text-abiroy-red mb-1">01 · РЕГИСТРАЦИЯ УЧАСТНИКА</div>
+          <h2 class="text-xl font-bold text-abiroy-graphite mb-5">Получить доступ к сессии</h2>
+
+          <form id="registration-form" class="space-y-4">
+            <div>
+              <label for="reg-name" class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1.5">ФИО *</label>
+              <input id="reg-name" type="text" required placeholder="Иванов Сергей Петрович" class="w-full px-3.5 py-2.5 text-sm bg-white border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite" />
+            </div>
+            <div>
+              <label for="reg-company" class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1.5">Предприятие / Холдинг *</label>
+              <input id="reg-company" type="text" required placeholder="ПАО / ООО «Предприятие»" class="w-full px-3.5 py-2.5 text-sm bg-white border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite" />
+            </div>
+            <div>
+              <label for="reg-role" class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1.5">Должность *</label>
+              <input id="reg-role" type="text" required placeholder="Главный инженер / Директор по ТОиР" class="w-full px-3.5 py-2.5 text-sm bg-white border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite" />
+            </div>
+            <div>
+              <label for="reg-contact" class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1.5">Контакт (Email или телефон) *</label>
+              <input id="reg-contact" type="text" required placeholder="s.ivanov@company.ru или +7..." class="w-full px-3.5 py-2.5 text-sm bg-white border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite" />
+            </div>
+
+            <button type="submit" id="reg-submit-btn" class="w-full py-3 px-4 text-sm font-bold uppercase tracking-wider text-white bg-abiroy-red hover:bg-abiroy-redHover rounded-sm transition-colors mt-2">
+              Зарегистрироваться
+            </button>
+          </form>
+        </div>
+
+        <!-- Подтверждение после регистрации -->
+        <div id="reg-success-container" class="hidden space-y-5">
+          <div class="inline-flex items-center gap-2 px-2.5 py-1 bg-white border border-abiroy-border text-xs font-bold uppercase tracking-wider text-emerald-700 rounded-sm">
+            <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+            Регистрация подтверждена
+          </div>
+          <h2 class="text-xl font-bold text-abiroy-graphite">Вы в списке участников</h2>
+          <p class="text-sm text-abiroy-steel">
+            Сохраните событие в рабочий календарь или перейдите прямо в вебинарный зал.
+          </p>
+
+          <div class="space-y-2.5 pt-2">
+            <button id="reg-enter-room-btn" type="button" class="w-full py-3 px-4 text-sm font-bold uppercase tracking-wider text-white bg-abiroy-red hover:bg-abiroy-redHover rounded-sm transition-colors">
+              Войти в вебинарный зал
+            </button>
+            <button id="reg-download-ics-btn" type="button" class="w-full py-3 px-4 text-sm font-bold uppercase tracking-wider text-abiroy-graphite bg-white border border-abiroy-border hover:bg-gray-100 rounded-sm transition-colors">
+              Скачать в календарь (.ics)
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- ВИД 3: ВЕБИНАРНЫЙ ЗАЛ (?room=ID и ?room=ID&role=speaker)              -->
+  <!-- ===================================================================== -->
+  <div id="view-room" class="hidden fixed inset-0 z-40 bg-white flex flex-col">
+    <!-- Шапка вебинарного зала -->
+    <div class="h-14 border-b border-abiroy-border bg-white px-4 flex items-center justify-between gap-3 shrink-0">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="w-2 h-5 bg-abiroy-red inline-block"></span>
+          <span class="font-extrabold text-sm tracking-tight text-abiroy-graphite">ABIROY</span>
+        </div>
+        <div class="h-4 w-px bg-abiroy-border shrink-0"></div>
+        <span id="room-contour-badge" class="hidden sm:inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-abiroy-surface border border-abiroy-border text-abiroy-graphite rounded-sm shrink-0">КАДРЫ</span>
+        <h2 id="room-title" class="text-sm font-bold text-abiroy-graphite truncate">Вебинарный зал</h2>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <span id="room-role-badge" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider rounded-sm bg-abiroy-surface border border-abiroy-border text-abiroy-graphite">
+          Слушатель
+        </span>
+        <span class="px-2.5 py-1 text-[11px] font-bold bg-abiroy-surface border border-abiroy-border rounded-sm text-abiroy-graphite flex items-center gap-1.5">
+          <span id="room-conn-dot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+          <span id="room-participants-count">1</span>
+        </span>
+        <button id="room-toggle-sidebar-btn" type="button" class="lg:hidden px-2.5 py-1 text-xs font-bold uppercase tracking-wider bg-abiroy-surface border border-abiroy-border rounded-sm text-abiroy-graphite">
+          Чат
+        </button>
+      </div>
+    </div>
+
+    <!-- Предвход (если пользователь зашёл по прямой ссылке ?room=ID без имени) -->
+    <div id="room-name-gate" class="hidden flex-1 flex items-center justify-center p-4 bg-abiroy-surface">
+      <div class="bg-white border border-abiroy-border rounded-sm max-w-md w-full p-6 sm:p-8">
+        <div class="text-xs font-bold uppercase tracking-[0.14em] text-abiroy-red mb-1">ВХОД В ВЕБИНАРНЫЙ ЗАЛ</div>
+        <h3 id="gate-room-title" class="text-xl font-bold text-abiroy-graphite mb-2">Представьтесь для входа</h3>
+        <p class="text-xs text-abiroy-steel mb-5">Ваше имя и предприятие будут видны спикеру в чате и при запросе слова.</p>
+        <form id="room-gate-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1">ФИО *</label>
+            <input id="gate-name-input" type="text" required placeholder="Алексей Смирнов" class="w-full px-3.5 py-2.5 text-sm border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1">Предприятие (необязательно)</label>
+            <input id="gate-company-input" type="text" placeholder="Название предприятия" class="w-full px-3.5 py-2.5 text-sm border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite" />
+          </div>
+          <button type="submit" class="w-full py-3 text-sm font-bold uppercase tracking-wider text-white bg-abiroy-red hover:bg-abiroy-redHover rounded-sm">
+            Подключиться к трансляции
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Рабочая область зала: Сцена + Правая панель -->
+    <div id="room-workspace" class="flex-1 min-h-0 flex overflow-hidden relative">
+      <!-- Левая / Основная часть: Сцена и панель управления -->
+      <div class="flex-1 min-w-0 flex flex-col bg-abiroy-surface">
+        <!-- Баннер ошибки настройки LiveKit -->
+        <div id="room-lk-missing" class="hidden m-4 p-4 bg-white border-l-4 border-abiroy-red text-sm">
+          <div class="font-bold text-abiroy-red uppercase text-xs tracking-wider mb-1">LiveKit Cloud не настроен</div>
+          <p class="text-abiroy-graphite">Для передачи видео и звука на 50+ участников администратор должен внести WebSocket URL, API Key и API Secret в «Админ-панели → 03 Настройки LiveKit Cloud». Чат и вопросы работают уже сейчас.</p>
+        </div>
+
+        <!-- Видеосцена -->
+        <div id="stage-area" class="flex-1 min-h-0 p-3 sm:p-4 flex flex-col gap-3 overflow-y-auto">
+          <!-- Область демонстрации экрана (показывается крупно, когда активна) -->
+          <div id="screen-share-container" class="hidden w-full flex-1 min-h-[260px] bg-[#111315] border border-abiroy-border rounded-sm relative overflow-hidden">
+            <div id="screen-share-slot" class="w-full h-full"></div>
+            <div class="absolute top-2.5 left-2.5 px-2.5 py-1 bg-abiroy-graphite/90 text-white text-[11px] font-bold uppercase tracking-wider rounded-sm">
+              Демонстрация экрана · <span id="screen-share-owner">Спикер</span>
+            </div>
+          </div>
+
+          <!-- Сетка активных спикеров -->
+          <div id="speakers-grid" class="w-full flex-1 grid grid-cols-1 md:grid-cols-2 gap-3 place-content-center">
+            <!-- Плитки спикеров добавляются динамически -->
+          </div>
+
+          <!-- Заглушка, когда на сцене ещё нет активных спикеров -->
+          <div id="stage-empty-state" class="flex-1 flex flex-col items-center justify-center text-center p-8 bg-white border border-abiroy-border rounded-sm">
+            <div class="w-14 h-14 border border-abiroy-border bg-abiroy-surface flex items-center justify-center mb-4">
+              <span class="w-3 h-7 bg-abiroy-red inline-block"></span>
+            </div>
+            <h3 class="text-lg font-bold text-abiroy-graphite">Ожидание начала выступления</h3>
+            <p class="text-sm text-abiroy-steel mt-1 max-w-md">
+              Как только спикер включит камеру, микрофон или демонстрацию презентации, трансляция появится на этом экране автоматически.
+            </p>
+          </div>
+        </div>
+
+        <!-- Контейнер для скрытых аудио-элементов удалённых участников -->
+        <div id="remote-audio-container" class="hidden"></div>
+
+        <!-- Нижняя панель управления -->
+        <div class="h-16 border-t border-abiroy-border bg-white px-4 flex items-center justify-between gap-2 shrink-0">
+          <!-- Кнопки управления медиа (для спикера / одобренного участника) -->
+          <div class="flex items-center gap-2">
+            <button id="btn-mic" type="button" class="hidden px-3.5 py-2 text-xs font-bold uppercase tracking-wider border border-abiroy-border rounded-sm bg-abiroy-surface hover:bg-gray-200 text-abiroy-graphite">
+              Микрофон: Выкл
+            </button>
+            <button id="btn-cam" type="button" class="hidden px-3.5 py-2 text-xs font-bold uppercase tracking-wider border border-abiroy-border rounded-sm bg-abiroy-surface hover:bg-gray-200 text-abiroy-graphite">
+              Камера: Выкл
+            </button>
+            <button id="btn-screen" type="button" class="hidden px-3.5 py-2 text-xs font-bold uppercase tracking-wider border border-abiroy-border rounded-sm bg-abiroy-surface hover:bg-gray-200 text-abiroy-graphite">
+              Экран
+            </button>
+
+            <!-- Кнопка «Поднять руку» для слушателей -->
+            <button id="btn-raise-hand" type="button" class="hidden px-4 py-2 text-xs font-bold uppercase tracking-wider border border-abiroy-graphite rounded-sm bg-white hover:bg-abiroy-surface text-abiroy-graphite">
+              Поднять руку
+            </button>
+          </div>
+
+          <!-- Правая группа: Копировать ссылку и Выйти -->
+          <div class="flex items-center gap-2">
+            <button id="btn-copy-room-link" type="button" class="hidden sm:inline-flex px-3.5 py-2 text-xs font-bold uppercase tracking-wider border border-abiroy-border rounded-sm bg-white hover:bg-abiroy-surface text-abiroy-graphite">
+              Скопировать ссылку
+            </button>
+            <button id="btn-leave-room" type="button" class="px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-abiroy-red hover:bg-abiroy-redHover rounded-sm">
+              Выйти
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Правая боковая панель: Запросы на слово (модератору) + Чат / Вопросы -->
+      <aside id="room-sidebar" class="hidden lg:flex fixed lg:static inset-y-14 right-0 w-full sm:w-80 xl:w-96 bg-white border-l border-abiroy-border flex-col z-30">
+        <!-- Блок модератора: Запросы на слово -->
+        <div id="moderator-hands-panel" class="hidden border-b border-abiroy-border bg-abiroy-surface p-3 max-h-48 overflow-y-auto shrink-0">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-abiroy-red">Запросы на слово</span>
+            <span id="hands-count-badge" class="text-[11px] font-bold text-abiroy-graphite bg-white border border-abiroy-border px-1.5 py-0.5 rounded-sm">0</span>
+          </div>
+          <div id="hands-list" class="space-y-2 text-xs">
+            <p class="text-abiroy-steel">Нет активных запросов.</p>
+          </div>
+        </div>
+
+        <!-- Вкладки: Чат и Вопросы -->
+        <div class="grid grid-cols-2 border-b border-abiroy-border shrink-0">
+          <button id="tab-chat-btn" type="button" class="py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-abiroy-red text-abiroy-graphite bg-white">
+            Чат
+          </button>
+          <button id="tab-qa-btn" type="button" class="py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-transparent text-abiroy-steel bg-abiroy-surface hover:text-abiroy-graphite">
+            Вопросы (<span id="qa-count">0</span>)
+          </button>
+        </div>
+
+        <!-- Лента сообщений (Чат) -->
+        <div id="panel-chat" class="flex-1 flex flex-col min-h-0">
+          <div id="chat-feed" class="flex-1 overflow-y-auto p-4 space-y-3 text-sm">
+            <p class="text-xs text-abiroy-steel text-center py-6">Сообщений в чате пока нет.</p>
+          </div>
+          <form id="chat-form" class="p-3 border-t border-abiroy-border bg-abiroy-surface flex gap-2">
+            <input id="chat-input" type="text" maxlength="500" placeholder="Написать в чат..." class="flex-1 px-3 py-2 text-sm bg-white border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite" />
+            <button type="submit" class="px-3.5 py-2 text-xs font-bold uppercase tracking-wider bg-abiroy-graphite text-white rounded-sm hover:bg-black">
+              Отпр.
+            </button>
+          </form>
+        </div>
+
+        <!-- Лента вопросов (Q&A) -->
+        <div id="panel-qa" class="hidden flex-1 flex flex-col min-h-0">
+          <div id="qa-feed" class="flex-1 overflow-y-auto p-4 space-y-3 text-sm">
+            <p class="text-xs text-abiroy-steel text-center py-6">Вопросов спикеру пока нет.</p>
+          </div>
+          <form id="qa-form" class="p-3 border-t border-abiroy-border bg-abiroy-surface flex gap-2">
+            <input id="qa-input" type="text" maxlength="500" placeholder="Задать вопрос спикеру..." class="flex-1 px-3 py-2 text-sm bg-white border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite" />
+            <button type="submit" class="px-3.5 py-2 text-xs font-bold uppercase tracking-wider bg-abiroy-red text-white rounded-sm hover:bg-abiroy-redHover">
+              Задать
+            </button>
+          </form>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- ВИД 4: АДМИН-ПАНЕЛЬ (PIN: 1998)                                       -->
+  <!-- ===================================================================== -->
+  <main id="view-admin" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
+    <div class="border-b border-abiroy-border pb-6 mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div>
+        <div class="text-xs font-bold uppercase tracking-[0.16em] text-abiroy-red mb-1">ПАНЕЛЬ УПРАВЛЕНИЯ · VIBEINAIR AB</div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-abiroy-graphite">Администрирование вебинаров</h1>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" data-admin-tab="sessions" class="admin-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-sm border border-abiroy-graphite bg-abiroy-graphite text-white">
+          01 · Сессии
+        </button>
+        <button type="button" data-admin-tab="leads" class="admin-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-sm border border-abiroy-border bg-white text-abiroy-graphite hover:bg-abiroy-surface">
+          02 · Участники и лиды
+        </button>
+        <button type="button" data-admin-tab="livekit" class="admin-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-sm border border-abiroy-border bg-white text-abiroy-graphite hover:bg-abiroy-surface">
+          03 · Настройки LiveKit
+        </button>
+      </div>
+    </div>
+
+    <!-- ВКЛАДКА 01: ВЕБИНАРЫ И ПАРАЛЛЕЛЬНЫЕ СЕССИИ -->
+    <section id="admin-tab-sessions" class="space-y-8">
+      <!-- Форма создания нового вебинара -->
+      <div class="bg-abiroy-surface border border-abiroy-border rounded-sm p-5 sm:p-6">
+        <div class="text-xs font-bold uppercase tracking-wider text-abiroy-red mb-1">НОВАЯ СЕССИЯ</div>
+        <h2 class="text-lg font-bold text-abiroy-graphite mb-4">Запланировать вебинар</h2>
+        <form id="create-webinar-form" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2">
+            <label class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1">Название вебинара *</label>
+            <input id="cw-title" type="text" required placeholder="Например: Внедрение RCM и риск-ориентированное планирование ТОиР" class="w-full px-3 py-2 text-sm bg-white border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1">Контур К-О-П *</label>
+            <select id="cw-contour" class="w-full px-3 py-2 text-sm bg-white border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite">
+              <option value="КАДРЫ">КАДРЫ</option>
+              <option value="ОБОРУДОВАНИЕ">ОБОРУДОВАНИЕ</option>
+              <option value="ПРОЦЕССЫ">ПРОЦЕССЫ</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1">Дата и время *</label>
+            <input id="cw-datetime" type="datetime-local" required class="w-full px-3 py-2 text-sm bg-white border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1">Спикер *</label>
+            <input id="cw-speaker" type="text" required placeholder="Имя, должность эксперта ABIROY" class="w-full px-3 py-2 text-sm bg-white border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1">Статус</label>
+            <select id="cw-status" class="w-full px-3 py-2 text-sm bg-white border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite">
+              <option value="Запланирован">Запланирован</option>
+              <option value="В эфире">В эфире</option>
+              <option value="Завершён">Завершён</option>
+            </select>
+          </div>
+          <div class="md:col-span-2 lg:col-span-3">
+            <label class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1">Описание программы</label>
+            <textarea id="cw-desc" rows="2" placeholder="Ключевые тезисы, разбираемые кейсы и практические инструменты..." class="w-full px-3 py-2 text-sm bg-white border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite"></textarea>
+          </div>
+          <div class="md:col-span-2 lg:col-span-3 flex justify-end">
+            <button type="submit" class="px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-abiroy-red hover:bg-abiroy-redHover rounded-sm">
+              Создать вебинар
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Список всех вебинаров (поддержка 3–5+ параллельных сессий) -->
+      <div>
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg font-bold text-abiroy-graphite">Все сессии (<span id="admin-sessions-count">0</span>)</h2>
+          <span class="text-xs text-abiroy-steel">Каждая сессия работает в изолированной комнате LiveKit</span>
+        </div>
+        <div id="admin-webinars-list" class="space-y-3">
+          <!-- Карточки управления вебинарами -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ВКЛАДКА 02: УЧАСТНИКИ И ЛИДЫ -->
+    <section id="admin-tab-leads" class="hidden space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-abiroy-surface border border-abiroy-border p-4 rounded-sm">
+        <div class="flex items-center gap-3 flex-1">
+          <label for="leads-webinar-filter" class="text-xs font-bold uppercase tracking-wider text-abiroy-graphite shrink-0">Вебинар:</label>
+          <select id="leads-webinar-filter" class="flex-1 max-w-md px-3 py-2 text-sm bg-white border border-abiroy-border rounded-sm focus:outline-none focus:border-abiroy-graphite">
+            <option value="">Выберите вебинар...</option>
+          </select>
+        </div>
+        <button id="export-csv-btn" type="button" class="px-4 py-2 text-xs font-bold uppercase tracking-wider text-white bg-abiroy-graphite hover:bg-black rounded-sm shrink-0">
+          Экспорт в CSV (Excel)
+        </button>
+      </div>
+
+      <div class="border border-abiroy-border rounded-sm overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="bg-abiroy-surface border-b border-abiroy-border text-[11px] font-bold uppercase tracking-wider text-abiroy-steel">
+              <th class="py-3 px-4">ФИО</th>
+              <th class="py-3 px-4">Предприятие</th>
+              <th class="py-3 px-4">Должность</th>
+              <th class="py-3 px-4">Контакт</th>
+              <th class="py-3 px-4">Дата регистрации</th>
+            </tr>
+          </thead>
+          <tbody id="leads-table-body" class="divide-y divide-abiroy-border bg-white">
+            <tr>
+              <td colspan="5" class="py-8 px-4 text-center text-abiroy-steel text-xs">Выберите вебинар в фильтре выше, чтобы увидеть список зарегистрированных руководителей.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ВКЛАДКА 03: НАСТРОЙКИ LIVEKIT CLOUD -->
+    <section id="admin-tab-livekit" class="hidden max-w-2xl space-y-6">
+      <div class="bg-abiroy-surface border border-abiroy-border rounded-sm p-6">
+        <div class="flex items-center justify-between gap-4 mb-4">
+          <div>
+            <div class="text-xs font-bold uppercase tracking-wider text-abiroy-red">ВИДЕОТРАНСПОРТ SFU</div>
+            <h2 class="text-lg font-bold text-abiroy-graphite">Подключение LiveKit Cloud</h2>
+          </div>
+          <span id="lk-config-status" class="px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider rounded-sm bg-white border border-abiroy-border text-abiroy-steel">
+            Не настроено
+          </span>
+        </div>
+
+        <p class="text-xs text-abiroy-steel mb-5 leading-relaxed">
+          Получите бесплатные ключи на <strong>cloud.livekit.io</strong> (Project → Settings → Keys). Токены доступа генерируются автоматически прямо в браузере через Web Crypto API (HS256) без промежуточного бэкенда.
+        </p>
+
+        <form id="livekit-settings-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1">WebSocket URL *</label>
+            <input id="lk-ws-url" type="url" required placeholder="wss://your-project.livekit.cloud" class="w-full px-3.5 py-2.5 text-sm bg-white border border-abiroy-border rounded-sm font-mono focus:outline-none focus:border-abiroy-graphite" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1">API Key *</label>
+            <input id="lk-api-key" type="text" required placeholder="APIxxxxxxxxxxxx" class="w-full px-3.5 py-2.5 text-sm bg-white border border-abiroy-border rounded-sm font-mono focus:outline-none focus:border-abiroy-graphite" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-abiroy-graphite mb-1">API Secret *</label>
+            <input id="lk-api-secret" type="password" required placeholder="Секретный ключ LiveKit" class="w-full px-3.5 py-2.5 text-sm bg-white border border-abiroy-border rounded-sm font-mono focus:outline-none focus:border-abiroy-graphite" />
+          </div>
+          <div class="pt-2 flex items-center justify-end gap-3">
+            <button type="submit" class="px-6 py-2.5 text-xs font-bold uppercase tracking-wider text-white bg-abiroy-red hover:bg-abiroy-redHover rounded-sm">
+              Сохранить настройки
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- Футер портала -->
+  <footer id="main-footer" class="border-t border-abiroy-border bg-white py-5 mt-auto">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-abiroy-steel">
+      <div><strong class="text-abiroy-graphite">ABIROY</strong> · Проекты по повышению операционной эффективности</div>
+      <div>Vibeinair Ab · Платформа корпоративных вебинаров</div>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- МОДУЛЬНАЯ ЛОГИКА: FIREBASE v10.14.1 + LIVEKIT CLOUD + UI              -->
+  <!-- ===================================================================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      getDoc,
+      getDocs,
+      setDoc,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    // -------------------------------------------------------------------------
+    // 1. КОНФИГУРАЦИЯ FIREBASE (АВТОНОМНАЯ)
+    // -------------------------------------------------------------------------
+    const firebaseConfig = {
+      apiKey: "AIzaSyBeEzgyylBgfn_DIPgTVRKhffy-l4BCoyA",
+      authDomain: "vibeinair-ab.firebaseapp.com",
+      projectId: "vibeinair-ab",
+      storageBucket: "vibeinair-ab.firebasestorage.app",
+      messagingSenderId: "719827814897",
+      appId: "1:719827814897:web:b88deeb2102861472cdc50"
+    };
+
+    const ADMIN_PIN = "1998";
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // -------------------------------------------------------------------------
+    // 2. ГЛОБАЛЬНОЕ СОСТОЯНИЕ ПРИЛОЖЕНИЯ
+    // -------------------------------------------------------------------------
+    const state = {
+      user: null,
+      isAdmin: false,
+      webinars: [],
+      portalFilter: "ALL",
+      livekitConfig: null, // { wsUrl, apiKey, apiSecret }
+
+      // Текущий вебинар на странице регистрации
+      currentEventId: null,
+      currentEventData: null,
+
+      // Состояние вебинарного зала
+      roomId: null,
+      roomData: null,
+      isSpeakerRole: false,     // ?role=speaker
+      isApprovedOnStage: false, // одобрен модератором по поднятой руке
+      participantName: "",
+      participantCompany: "",
+      lkRoom: null,
+      micEnabled: false,
+      camEnabled: false,
+      screenEnabled: false,
+      handRaised: false,
+
+      // Подписки Firestore внутри комнаты
+      unsubRoomChat: null,
+      unsubRoomQA: null,
+      unsubRoomHands: null,
+      unsubMyHand: null,
+
+      // Лиды в админке
+      currentLeads: [],
+      confirmCallback: null
+    };
+
+    // -------------------------------------------------------------------------
+    // 3. УТИЛИТЫ (TOAST, CLIPBOARD, ESCAPE, ICS, CSV, JWT HS256)
+    // -------------------------------------------------------------------------
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const el = document.createElement("div");
+      const colors = {
+        info: "bg-abiroy-graphite text-white border-abiroy-graphite",
+        success: "bg-emerald-800 text-white border-emerald-900",
+        error: "bg-abiroy-red text-white border-abiroy-redHover"
+      };
+      el.className = `toast-in pointer-events-auto px-4 py-2.5 text-xs font-semibold rounded-sm border shadow-md ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transition = "opacity 0.2s ease";
+        setTimeout(() => el.remove(), 220);
+      }, 3200);
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function copyToClipboard(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch (e) {
+        console.error(e);
+      }
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    function openConfirm(title, text, onConfirm) {
+      document.getElementById("confirm-title").textContent = title;
+      document.getElementById("confirm-text").textContent = text;
+      state.confirmCallback = onConfirm;
+      document.getElementById("confirm-modal").classList.remove("hidden");
+    }
+
+    function formatDateTime(isoStr) {
+      if (!isoStr) return "Дата не указана";
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return isoStr;
+      return d.toLocaleString("ru-RU", {
+        day: "2-digit",
+        month: "long",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    }
+
+    function getContourBadgeClass(contour) {
+      if (contour === "КАДРЫ") return "bg-abiroy-red text-white";
+      if (contour === "ОБОРУДОВАНИЕ") return "bg-abiroy-graphite text-white";
+      return "bg-abiroy-steel text-white";
+    }
+
+    function buildUrl(paramsObj) {
+      const url = new URL(window.location.href);
+      url.search = "";
+      Object.entries(paramsObj).forEach(([k, v]) => {
+        if (v) url.searchParams.set(k, v);
+      });
+      return url.toString();
+    }
+
+    // Генерация файла календаря .ics
+    function downloadIcsFile(webinar) {
+      const start = webinar.datetime ? new Date(webinar.datetime) : new Date();
+      const end = new Date(start.getTime() + 60 * 60 * 1000);
+      const toIcsDate = (d) => d.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+      const roomUrl = buildUrl({ room: webinar.id });
+
+      const icsContent = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//ABIROY//Vibeinair Ab//RU",
+        "BEGIN:VEVENT",
+        `UID:${webinar.id}@vibeinair-ab`,
+        `DTSTAMP:${toIcsDate(new Date())}`,
+        `DTSTART:${toIcsDate(start)}`,
+        `DTEND:${toIcsDate(end)}`,
+        `SUMMARY:${(webinar.title || "Вебинар ABIROY").replace(/[\r\n]/g, " ")}`,
+        `DESCRIPTION:Спикер: ${webinar.speaker || "ABIROY"}\\nСсылка на вход: ${roomUrl}`,
+        `LOCATION:${roomUrl}`,
+        "END:VEVENT",
+        "END:VCALENDAR"
+      ].join("\r\n");
+
+      const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `ABIROY_${webinar.id}.ics`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    // Генерация HS256 JWT-токена для LiveKit Cloud прямо в браузере (Web Crypto API)
+    function base64UrlEncode(input) {
+      let bytes;
+      if (typeof input === "string") {
+        bytes = new TextEncoder().encode(input);
+      } else {
+        bytes = new Uint8Array(input);
+      }
+      let binary = "";
+      for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    async function generateLiveKitToken({ apiKey, apiSecret, identity, name, roomName, canPublish }) {
+      const header = { alg: "HS256", typ: "JWT" };
+      const now = Math.floor(Date.now() / 1000);
+      const payload = {
+        iss: apiKey,
+        sub: identity,
+        name: name,
+        nbf: now - 10,
+        exp: now + 6 * 3600,
+        video: {
+          roomJoin: true,
+          room: roomName,
+          canPublish: Boolean(canPublish),
+          canSubscribe: true,
+          canPublishData: true
+        }
+      };
+
+      const encodedHeader = base64UrlEncode(JSON.stringify(header));
+      const encodedPayload = base64UrlEncode(JSON.stringify(payload));
+      const signingInput = `${encodedHeader}.${encodedPayload}`;
+
+      const cryptoKey = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(apiSecret),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"]
+      );
+      const signature = await crypto.subtle.sign(
+        "HMAC",
+        cryptoKey,
+        new TextEncoder().encode(signingInput)
+      );
+
+      return `${signingInput}.${base64UrlEncode(signature)}`;
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. НАВИГАЦИЯ МЕЖДУ 4 ВИДАМИ
+    // -------------------------------------------------------------------------
+    function hideAllViews() {
+      document.getElementById("view-portal").classList.add("hidden");
+      document.getElementById("view-registration").classList.add("hidden");
+      document.getElementById("view-room").classList.add("hidden");
+      document.getElementById("view-admin").classList.add("hidden");
+      document.getElementById("main-header").classList.remove("hidden");
+      document.getElementById("main-footer").classList.remove("hidden");
+      document.getElementById("nav-portal-btn").classList.add("hidden");
+    }
+
+    function showPortalView(pushUrl = true) {
+      leaveRoomCleanup();
+      hideAllViews();
+      document.getElementById("view-portal").classList.remove("hidden");
+      if (pushUrl) {
+        window.history.replaceState({}, "", buildUrl({}));
+      }
+      renderPortal();
+    }
+
+    async function showRegistrationView(eventId, pushUrl = true) {
+      leaveRoomCleanup();
+      hideAllViews();
+      document.getElementById("view-registration").classList.remove("hidden");
+      document.getElementById("nav-portal-btn").classList.remove("hidden");
+      if (pushUrl) {
+        window.history.replaceState({}, "", buildUrl({ event: eventId }));
+      }
+
+      state.currentEventId = eventId;
+      document.getElementById("reg-form-container").classList.remove("hidden");
+      document.getElementById("reg-success-container").classList.add("hidden");
+
+      try {
+        const snap = await getDoc(doc(db, "webinars", eventId));
+        if (!snap.exists()) {
+          showToast("Вебинар не найден", "error");
+          showPortalView();
+          return;
+        }
+        const data = { id: snap.id, ...snap.data() };
+        state.currentEventData = data;
+
+        const badge = document.getElementById("reg-contour-badge");
+        badge.textContent = data.contour || "ПРОЦЕССЫ";
+        badge.className = `px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider rounded-sm ${getContourBadgeClass(data.contour)}`;
+
+        document.getElementById("reg-status-badge").textContent = data.status || "Запланирован";
+        document.getElementById("reg-title").textContent = data.title || "Без названия";
+        document.getElementById("reg-description").textContent = data.description || "Подробная программа будет представлена на сессии.";
+        document.getElementById("reg-datetime").textContent = formatDateTime(data.datetime);
+        document.getElementById("reg-speaker").textContent = data.speaker || "Эксперт ABIROY";
+      } catch (err) {
+        console.error(err);
+        showToast("Ошибка загрузки данных вебинара", "error");
+      }
+    }
+
+    function showAdminView() {
+      leaveRoomCleanup();
+      hideAllViews();
+      document.getElementById("view-admin").classList.remove("hidden");
+      document.getElementById("nav-portal-btn").classList.remove("hidden");
+      renderAdminSessions();
+      populateLeadsFilter();
+      renderLiveKitSettingsForm();
+    }
+
+    async function showRoomView(roomId, isSpeaker = false, prefilledName = "", prefilledCompany = "") {
+      leaveRoomCleanup();
+      hideAllViews();
+      document.getElementById("main-header").classList.add("hidden");
+      document.getElementById("main-footer").classList.add("hidden");
+      document.getElementById("view-room").classList.remove("hidden");
+
+      state.roomId = roomId;
+      state.isSpeakerRole = isSpeaker;
+      state.isApprovedOnStage = false;
+      state.handRaised = false;
+
+      // Загружаем данные вебинара
+      try {
+        const snap = await getDoc(doc(db, "webinars", roomId));
+        state.roomData = snap.exists() ? { id: snap.id, ...snap.data() } : { id: roomId, title: `Сессия ${roomId}`, contour: "ПРОЦЕССЫ" };
+      } catch (e) {
+        state.roomData = { id: roomId, title: `Сессия ${roomId}`, contour: "ПРОЦЕССЫ" };
+      }
+
+      document.getElementById("room-title").textContent = state.roomData.title;
+      document.getElementById("gate-room-title").textContent = state.roomData.title;
+      const badge = document.getElementById("room-contour-badge");
+      badge.textContent = state.roomData.contour || "ПРОЦЕССЫ";
+      badge.className = `hidden sm:inline-block px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-sm shrink-0 ${getContourBadgeClass(state.roomData.contour)}`;
+
+      // Проверяем имя (из регистрации, из localStorage или запрашиваем через форму)
+      const savedName = prefilledName || localStorage.getItem("vibeinair_name") || "";
+      const savedCompany = prefilledCompany || localStorage.getItem("vibeinair_company") || "";
+
+      if (savedName) {
+        state.participantName = savedName;
+        state.participantCompany = savedCompany;
+        document.getElementById("room-name-gate").classList.add("hidden");
+        document.getElementById("room-workspace").classList.remove("hidden");
+        await startRoomSession();
+      } else {
+        document.getElementById("room-name-gate").classList.remove("hidden");
+        document.getElementById("room-workspace").classList.add("hidden");
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. РЕНДЕР ПОРТАЛА (РАСПИСАНИЯ)
+    // -------------------------------------------------------------------------
+    function renderPortal() {
+      const grid = document.getElementById("portal-webinars-grid");
+      const empty = document.getElementById("portal-empty-state");
+      const lkBanner = document.getElementById("portal-lk-banner");
+
+      const lkConfigured = Boolean(state.livekitConfig?.wsUrl && state.livekitConfig?.apiKey && state.livekitConfig?.apiSecret);
+      lkBanner.classList.toggle("hidden", lkConfigured);
+
+      const filtered = state.webinars.filter((w) => {
+        if (state.portalFilter === "ALL") return true;
+        return w.contour === state.portalFilter;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = "";
+        empty.classList.remove("hidden");
+        return;
+      }
+
+      empty.classList.add("hidden");
+      grid.innerHTML = filtered.map((w) => {
+        const isLive = w.status === "В эфире";
+        return `
+          <article class="border border-abiroy-border bg-white rounded-sm flex flex-col justify-between p-5 hover:border-abiroy-graphite transition-colors">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-sm ${getContourBadgeClass(w.contour)}">${escapeHtml(w.contour || "ПРОЦЕССЫ")}</span>
+                <span class="text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${isLive ? "text-abiroy-red" : "text-abiroy-steel"}">
+                  ${isLive ? '<span class="w-2 h-2 rounded-full bg-abiroy-red animate-pulse"></span>' : ""}
+                  ${escapeHtml(w.status || "Запланирован")}
+                </span>
+              </div>
+              <h3 class="text-lg font-bold text-abiroy-graphite leading-snug mb-2">${escapeHtml(w.title)}</h3>
+              <p class="text-xs text-abiroy-steel line-clamp-3 mb-4 leading-relaxed">${escapeHtml(w.description || "Корпоративная рабочая сессия ABIROY.")}</p>
+            </div>
+
+            <div class="pt-4 border-t border-abiroy-border space-y-3">
+              <div class="text-xs space-y-1">
+                <div class="text-abiroy-graphite font-semibold">${formatDateTime(w.datetime)}</div>
+                <div class="text-abiroy-steel">Спикер: <span class="text-abiroy-graphite font-medium">${escapeHtml(w.speaker || "ABIROY")}</span></div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-action="register" data-id="${w.id}" class="py-2 px-3 text-xs font-bold uppercase tracking-wider text-white bg-abiroy-red hover:bg-abiroy-redHover rounded-sm transition-colors">
+                  Регистрация
+                </button>
+                <button type="button" data-action="enter" data-id="${w.id}" class="py-2 px-3 text-xs font-bold uppercase tracking-wider text-abiroy-graphite bg-abiroy-surface border border-abiroy-border hover:bg-gray-200 rounded-sm transition-colors">
+                  Войти
+                </button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      grid.querySelectorAll("button[data-action='register']").forEach((btn) => {
+        btn.addEventListener("click", () => showRegistrationView(btn.dataset.id));
+      });
+      grid.querySelectorAll("button[data-action='enter']").forEach((btn) => {
+        btn.addEventListener("click", () => showRoomView(btn.dataset.id, false));
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. ВЕБИНАРНЫЙ ЗАЛ: LIVEKIT SFU + ЧАТ + ВОПРОСЫ + ПОДНЯТИЕ РУКИ
+    // -------------------------------------------------------------------------
+    async function startRoomSession() {
+      updateRoomControlsUI();
+      subscribeRoomChat();
+      subscribeRoomQA();
+      subscribeRoomHands();
+
+      const lkMissing = document.getElementById("room-lk-missing");
+      if (!state.livekitConfig?.wsUrl || !state.livekitConfig?.apiKey || !state.livekitConfig?.apiSecret) {
+        lkMissing.classList.remove("hidden");
+        document.getElementById("room-conn-dot").className = "w-2 h-2 rounded-full bg-abiroy-red";
+        return;
+      }
+
+      lkMissing.classList.add("hidden");
+      await connectToLiveKit(state.isSpeakerRole || state.isApprovedOnStage);
+    }
+
+    async function connectToLiveKit(canPublish) {
+      if (state.lkRoom) {
+        try { await state.lkRoom.disconnect(); } catch (_) {}
+        state.lkRoom = null;
+      }
+
+      if (typeof window.LivekitClient === "undefined") {
+        showToast("SDK LiveKit не загружен", "error");
+        return;
+      }
+
+      const LK = window.LivekitClient;
+      const identity = `${state.user?.uid || "guest"}_${Math.random().toString(36).slice(2, 6)}`;
+      const fullName = state.participantCompany
+        ? `${state.participantName} (${state.participantCompany})`
+        : state.participantName;
+
+      try {
+        const token = await generateLiveKitToken({
+          apiKey: state.livekitConfig.apiKey.trim(),
+          apiSecret: state.livekitConfig.apiSecret.trim(),
+          identity,
+          name: fullName,
+          roomName: state.roomId,
+          canPublish
+        });
+
+        const room = new LK.Room({
+          adaptiveStream: true,
+          dynacast: true
+        });
+        state.lkRoom = room;
+
+        room.on(LK.RoomEvent.TrackSubscribed, () => renderLiveKitStage());
+        room.on(LK.RoomEvent.TrackUnsubscribed, () => renderLiveKitStage());
+        room.on(LK.RoomEvent.LocalTrackPublished, () => renderLiveKitStage());
+        room.on(LK.RoomEvent.LocalTrackUnpublished, () => renderLiveKitStage());
+        room.on(LK.RoomEvent.ParticipantConnected, () => updateParticipantsCounter());
+        room.on(LK.RoomEvent.ParticipantDisconnected, () => {
+          updateParticipantsCounter();
+          renderLiveKitStage();
+        });
+        room.on(LK.RoomEvent.Disconnected, () => {
+          document.getElementById("room-conn-dot").className = "w-2 h-2 rounded-full bg-amber-500";
+        });
+
+        await room.connect(state.livekitConfig.wsUrl.trim(), token);
+        document.getElementById("room-conn-dot").className = "w-2 h-2 rounded-full bg-emerald-600";
+        updateParticipantsCounter();
+        renderLiveKitStage();
+        updateRoomControlsUI();
+
+        showToast(canPublish ? "Вы подключены с правами спикера" : "Вы подключены к трансляции", "success");
+      } catch (err) {
+        console.error("LiveKit connect error:", err);
+        document.getElementById("room-conn-dot").className = "w-2 h-2 rounded-full bg-abiroy-red";
+        showToast("Ошибка подключения к LiveKit. Проверьте ключи в админ-панели.", "error");
+      }
+    }
+
+    function updateParticipantsCounter() {
+      const count = state.lkRoom ? 1 + state.lkRoom.remoteParticipants.size : 1;
+      document.getElementById("room-participants-count").textContent = String(count);
+    }
+
+    function renderLiveKitStage() {
+      const room = state.lkRoom;
+      const LK = window.LivekitClient;
+      const speakersGrid = document.getElementById("speakers-grid");
+      const emptyState = document.getElementById("stage-empty-state");
+      const screenContainer = document.getElementById("screen-share-container");
+      const screenSlot = document.getElementById("screen-share-slot");
+      const screenOwner = document.getElementById("screen-share-owner");
+      const audioContainer = document.getElementById("remote-audio-container");
+
+      speakersGrid.innerHTML = "";
+      screenSlot.innerHTML = "";
+      audioContainer.innerHTML = "";
+      screenContainer.classList.add("hidden");
+
+      if (!room) {
+        emptyState.classList.remove("hidden");
+        return;
+      }
+
+      const allParticipants = [room.localParticipant, ...Array.from(room.remoteParticipants.values())];
+      let hasAnyActiveStage = false;
+      let screenAttached = false;
+
+      allParticipants.forEach((p) => {
+        const isLocal = p === room.localParticipant;
+        let camTrack = null;
+        let screenTrack = null;
+
+        p.trackPublications.forEach((pub) => {
+          if (!pub.track) return;
+          if (pub.source === LK.Track.Source.ScreenShare && pub.track.kind === LK.Track.Kind.Video) {
+            screenTrack = pub.track;
+          } else if (pub.track.kind === LK.Track.Kind.Video) {
+            camTrack = pub.track;
+          } else if (pub.track.kind === LK.Track.Kind.Audio && !isLocal) {
+            const audioEl = pub.track.attach();
+            audioContainer.appendChild(audioEl);
+          }
+        });
+
+        // Демонстрация экрана выносится крупно наверх
+        if (screenTrack && !screenAttached) {
+          screenAttached = true;
+          hasAnyActiveStage = true;
+          screenContainer.classList.remove("hidden");
+          screenOwner.textContent = p.name || "Спикер";
+          const vEl = screenTrack.attach();
+          vEl.className = "lk-screen-el";
+          screenSlot.appendChild(vEl);
+        }
+
+        // Плитка спикера (если есть видео или это спикер с включённым микрофоном)
+        const hasAudio = Array.from(p.trackPublications.values()).some((pub) => pub.kind === LK.Track.Kind.Audio && !pub.isMuted);
+        if (camTrack || hasAudio) {
+          hasAnyActiveStage = true;
+          const tile = document.createElement("div");
+          tile.className = "relative aspect-video bg-[#1C1E21] border border-abiroy-border rounded-sm overflow-hidden flex items-center justify-center";
+
+          if (camTrack) {
+            const vEl = camTrack.attach();
+            vEl.className = "lk-video-el";
+            if (isLocal) vEl.style.transform = "scaleX(-1)";
+            tile.appendChild(vEl);
+          } else {
+            tile.innerHTML = `
+              <div class="text-center p-4">
+                <div class="w-14 h-14 mx-auto rounded-sm bg-abiroy-red text-white font-bold text-xl flex items-center justify-center mb-2">
+                  ${escapeHtml((p.name || "С").slice(0, 1).toUpperCase())}
+                </div>
+                <div class="text-xs text-gray-300 font-medium">В эфире (только аудио)</div>
+              </div>
+            `;
+          }
+
+          const label = document.createElement("div");
+          label.className = "absolute bottom-2 left-2 px-2.5 py-1 bg-abiroy-graphite/90 text-white text-xs font-semibold rounded-sm max-w-[90%] truncate";
+          label.textContent = `${p.name || "Участник"}${isLocal ? " (Вы)" : ""}`;
+          tile.appendChild(label);
+
+          speakersGrid.appendChild(tile);
+        }
+      });
+
+      emptyState.classList.toggle("hidden", hasAnyActiveStage);
+      speakersGrid.classList.toggle("hidden", speakersGrid.children.length === 0);
+    }
+
+    function updateRoomControlsUI() {
+      const canPublish = state.isSpeakerRole || state.isApprovedOnStage;
+      const roleBadge = document.getElementById("room-role-badge");
+      if (state.isSpeakerRole) {
+        roleBadge.textContent = "Спикер / Модератор";
+        roleBadge.className = "px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider rounded-sm bg-abiroy-red text-white";
+      } else if (state.isApprovedOnStage) {
+        roleBadge.textContent = "В эфире";
+        roleBadge.className = "px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider rounded-sm bg-emerald-700 text-white";
+      } else {
+        roleBadge.textContent = "Слушатель";
+        roleBadge.className = "px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider rounded-sm bg-abiroy-surface border border-abiroy-border text-abiroy-graphite";
+      }
+
+      document.getElementById("btn-mic").classList.toggle("hidden", !canPublish);
+      document.getElementById("btn-cam").classList.toggle("hidden", !canPublish);
+      document.getElementById("btn-screen").classList.toggle("hidden", !state.isSpeakerRole);
+      document.getElementById("btn-raise-hand").classList.toggle("hidden", state.isSpeakerRole);
+      document.getElementById("moderator-hands-panel").classList.toggle("hidden", !state.isSpeakerRole);
+
+      const micBtn = document.getElementById("btn-mic");
+      micBtn.textContent = state.micEnabled ? "Микрофон: Вкл" : "Микрофон: Выкл";
+      micBtn.className = `${canPublish ? "" : "hidden "}px-3.5 py-2 text-xs font-bold uppercase tracking-wider border rounded-sm ${state.micEnabled ? "bg-abiroy-graphite text-white border-abiroy-graphite" : "bg-abiroy-surface text-abiroy-graphite border-abiroy-border"}`;
+
+      const camBtn = document.getElementById("btn-cam");
+      camBtn.textContent = state.camEnabled ? "Камера: Вкл" : "Камера: Выкл";
+      camBtn.className = `${canPublish ? "" : "hidden "}px-3.5 py-2 text-xs font-bold uppercase tracking-wider border rounded-sm ${state.camEnabled ? "bg-abiroy-graphite text-white border-abiroy-graphite" : "bg-abiroy-surface text-abiroy-graphite border-abiroy-border"}`;
+
+      const screenBtn = document.getElementById("btn-screen");
+      screenBtn.textContent = state.screenEnabled ? "Остановить экран" : "Экран";
+      screenBtn.className = `${state.isSpeakerRole ? "" : "hidden "}px-3.5 py-2 text-xs font-bold uppercase tracking-wider border rounded-sm ${state.screenEnabled ? "bg-abiroy-red text-white border-abiroy-red" : "bg-abiroy-surface text-abiroy-graphite border-abiroy-border"}`;
+
+      const handBtn = document.getElementById("btn-raise-hand");
+      handBtn.textContent = state.handRaised ? "Опустить руку" : "Поднять руку";
+      handBtn.className = `${state.isSpeakerRole ? "hidden " : ""}px-4 py-2 text-xs font-bold uppercase tracking-wider border rounded-sm ${state.handRaised ? "bg-abiroy-red text-white border-abiroy-red" : "bg-white text-abiroy-graphite border-abiroy-graphite hover:bg-abiroy-surface"}`;
+    }
+
+    // Поднятие руки (Firestore webinars/{id}/hands/{uid})
+    function subscribeRoomHands() {
+      if (!state.user || !state.roomId) return;
+
+      if (state.isSpeakerRole) {
+        // Модератор видит всех, кто поднял руку
+        state.unsubRoomHands = onSnapshot(collection(db, "webinars", state.roomId, "hands"), (snap) => {
+          const list = document.getElementById("hands-list");
+          const items = [];
+          snap.forEach((d) => items.push({ uid: d.id, ...d.data() }));
+          const active = items.filter((i) => i.status === "waiting" || i.status === "approved");
+          document.getElementById("hands-count-badge").textContent = String(active.length);
+
+          if (active.length === 0) {
+            list.innerHTML = `<p class="text-abiroy-steel">Нет активных запросов.</p>`;
+            return;
+          }
+
+          list.innerHTML = active.map((item) => `
+            <div class="bg-white border border-abiroy-border p-2 rounded-sm flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-abiroy-graphite truncate">${escapeHtml(item.name)}</div>
+                <div class="text-[11px] text-abiroy-steel truncate">${escapeHtml(item.company || "Участник")}</div>
+              </div>
+              ${item.status === "waiting"
+                ? `<button type="button" data-hand-approve="${item.uid}" class="px-2 py-1 text-[10px] font-bold uppercase bg-abiroy-red text-white rounded-sm shrink-0">В эфир</button>`
+                : `<button type="button" data-hand-revoke="${item.uid}" class="px-2 py-1 text-[10px] font-bold uppercase bg-abiroy-graphite text-white rounded-sm shrink-0">Снять</button>`
+              }
+            </div>
+          `).join("");
+
+          list.querySelectorAll("[data-hand-approve]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              await updateDoc(doc(db, "webinars", state.roomId, "hands", btn.dataset.handApprove), { status: "approved" });
+              showToast("Участник выведен в эфир", "success");
+            });
+          });
+          list.querySelectorAll("[data-hand-revoke]").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              await deleteDoc(doc(db, "webinars", state.roomId, "hands", btn.dataset.handRevoke));
+              showToast("Участник снят с эфира", "info");
+            });
+          });
+        });
+      } else {
+        // Слушатель отслеживает свой статус одобрения
+        state.unsubMyHand = onSnapshot(doc(db, "webinars", state.roomId, "hands", state.user.uid), async (snap) => {
+          const data = snap.exists() ? snap.data() : null;
+          if (data && data.status === "approved" && !state.isApprovedOnStage) {
+            state.isApprovedOnStage = true;
+            state.handRaised = false;
+            showToast("Модератор дал вам слово! Подключаем микрофон...", "success");
+            await connectToLiveKit(true);
+            updateRoomControlsUI();
+          } else if ((!data || data.status !== "approved") && state.isApprovedOnStage) {
+            state.isApprovedOnStage = false;
+            state.micEnabled = false;
+            state.camEnabled = false;
+            showToast("Вы возвращены в режим слушателя", "info");
+            await connectToLiveKit(false);
+            updateRoomControlsUI();
+          }
+        });
+      }
+    }
+
+    // Чат и Вопросы (Firestore)
+    function subscribeRoomChat() {
+      state.unsubRoomChat = onSnapshot(collection(db, "webinars", state.roomId, "chat"), (snap) => {
+        const msgs = [];
+        snap.forEach((d) => msgs.push({ id: d.id, ...d.data() }));
+        msgs.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+
+        const feed = document.getElementById("chat-feed");
+        if (msgs.length === 0) {
+          feed.innerHTML = `<p class="text-xs text-abiroy-steel text-center py-6">Сообщений в чате пока нет.</p>`;
+          return;
+        }
+        feed.innerHTML = msgs.map((m) => `
+          <div class="border-b border-abiroy-border pb-2.5">
+            <div class="flex items-center justify-between gap-2 mb-0.5">
+              <span class="text-xs font-bold text-abiroy-graphite">${escapeHtml(m.senderName)}</span>
+              <span class="text-[10px] text-abiroy-steel">${new Date(m.createdAt || Date.now()).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</span>
+            </div>
+            <p class="text-xs text-abiroy-graphite leading-relaxed break-words">${escapeHtml(m.text)}</p>
+          </div>
+        `).join("");
+        feed.scrollTop = feed.scrollHeight;
+      });
+    }
+
+    function subscribeRoomQA() {
+      state.unsubRoomQA = onSnapshot(collection(db, "webinars", state.roomId, "questions"), (snap) => {
+        const items = [];
+        snap.forEach((d) => items.push({ id: d.id, ...d.data() }));
+        items.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        document.getElementById("qa-count").textContent = String(items.length);
+
+        const feed = document.getElementById("qa-feed");
+        if (items.length === 0) {
+          feed.innerHTML = `<p class="text-xs text-abiroy-steel text-center py-6">Вопросов спикеру пока нет.</p>`;
+          return;
+        }
+        feed.innerHTML = items.map((q) => `
+          <div class="bg-abiroy-surface border border-abiroy-border p-3 rounded-sm">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="text-xs font-bold text-abiroy-red">${escapeHtml(q.senderName)}</span>
+              <span class="text-[10px] text-abiroy-steel">${new Date(q.createdAt || Date.now()).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</span>
+            </div>
+            <p class="text-xs text-abiroy-graphite leading-relaxed break-words">${escapeHtml(q.text)}</p>
+          </div>
+        `).join("");
+        feed.scrollTop = feed.scrollHeight;
+      });
+    }
+
+    function leaveRoomCleanup() {
+      if (state.lkRoom) {
+        try { state.lkRoom.disconnect(); } catch (_) {}
+        state.lkRoom = null;
+      }
+      if (state.unsubRoomChat) { state.unsubRoomChat(); state.unsubRoomChat = null; }
+      if (state.unsubRoomQA) { state.unsubRoomQA(); state.unsubRoomQA = null; }
+      if (state.unsubRoomHands) { state.unsubRoomHands(); state.unsubRoomHands = null; }
+      if (state.unsubMyHand) { state.unsubMyHand(); state.unsubMyHand = null; }
+      state.micEnabled = false;
+      state.camEnabled = false;
+      state.screenEnabled = false;
+      state.roomId = null;
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. АДМИН-ПАНЕЛЬ: СЕССИИ, ЛИДЫ + CSV, НАСТРОЙКИ LIVEKIT
+    // -------------------------------------------------------------------------
+    function renderAdminSessions() {
+      document.getElementById("admin-sessions-count").textContent = String(state.webinars.length);
+      const list = document.getElementById("admin-webinars-list");
+      if (state.webinars.length === 0) {
+        list.innerHTML = `<div class="p-6 text-center text-xs text-abiroy-steel border border-abiroy-border bg-abiroy-surface rounded-sm">Вебинаров пока нет. Создайте первый выше.</div>`;
+        return;
+      }
+
+      list.innerHTML = state.webinars.map((w) => `
+        <div class="border border-abiroy-border bg-white p-4 rounded-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="space-y-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-sm ${getContourBadgeClass(w.contour)}">${escapeHtml(w.contour)}</span>
+              <select data-status-id="${w.id}" class="text-[11px] font-bold uppercase px-2 py-0.5 border border-abiroy-border rounded-sm bg-abiroy-surface">
+                <option value="Запланирован" ${w.status === "Запланирован" ? "selected" : ""}>Запланирован</option>
+                <option value="В эфире" ${w.status === "В эфире" ? "selected" : ""}>В эфире</option>
+                <option value="Завершён" ${w.status === "Завершён" ? "selected" : ""}>Завершён</option>
+              </select>
+              <span class="text-xs text-abiroy-steel">${formatDateTime(w.datetime)}</span>
+            </div>
+            <h3 class="text-base font-bold text-abiroy-graphite">${escapeHtml(w.title)}</h3>
+            <div class="text-xs text-abiroy-steel">Спикер: ${escapeHtml(w.speaker || "ABIROY")}</div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" data-copy-reg="${w.id}" class="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider bg-abiroy-surface border border-abiroy-border hover:bg-gray-200 rounded-sm">
+              Ссылка регистрации
+            </button>
+            <button type="button" data-copy-speaker="${w.id}" class="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider bg-abiroy-surface border border-abiroy-border hover:bg-gray-200 rounded-sm">
+              Ссылка спикера
+            </button>
+            <button type="button" data-enter-mod="${w.id}" class="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider bg-abiroy-graphite text-white hover:bg-black rounded-sm">
+              Войти модератором
+            </button>
+            <button type="button" data-view-leads="${w.id}" class="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider bg-white border border-abiroy-border hover:bg-abiroy-surface rounded-sm">
+              Участники
+            </button>
+            <button type="button" data-del-webinar="${w.id}" class="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-abiroy-red border border-abiroy-border hover:bg-red-50 rounded-sm">
+              Удалить
+            </button>
+          </div>
+        </div>
+      `).join("");
+
+      // Привязка действий
+      list.querySelectorAll("[data-status-id]").forEach((sel) => {
+        sel.addEventListener("change", async () => {
+          await updateDoc(doc(db, "webinars", sel.dataset.statusId), { status: sel.value });
+          showToast("Статус обновлён", "success");
+        });
+      });
+      list.querySelectorAll("[data-copy-reg]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          copyToClipboard(buildUrl({ event: btn.dataset.copyReg }));
+          showToast("Ссылка на регистрацию скопирована", "success");
+        });
+      });
+      list.querySelectorAll("[data-copy-speaker]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          copyToClipboard(buildUrl({ room: btn.dataset.copySpeaker, role: "speaker" }));
+          showToast("Ссылка спикера скопирована", "success");
+        });
+      });
+      list.querySelectorAll("[data-enter-mod]").forEach((btn) => {
+        btn.addEventListener("click", () => showRoomView(btn.dataset.enterMod, true));
+      });
+      list.querySelectorAll("[data-view-leads]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          switchAdminTab("leads");
+          const filter = document.getElementById("leads-webinar-filter");
+          filter.value = btn.dataset.viewLeads;
+          loadLeadsForWebinar(btn.dataset.viewLeads);
+        });
+      });
+      list.querySelectorAll("[data-del-webinar]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          openConfirm("Удалить вебинар?", "Сессия исчезнет из расписания и списка управления.", async () => {
+            await deleteDoc(doc(db, "webinars", btn.dataset.delWebinar));
+            showToast("Вебинар удалён", "info");
+          });
+        });
+      });
+    }
+
+    function populateLeadsFilter() {
+      const sel = document.getElementById("leads-webinar-filter");
+      const prev = sel.value;
+      sel.innerHTML = `<option value="">Выберите вебинар...</option>` +
+        state.webinars.map((w) => `<option value="${w.id}">${escapeHtml(w.title)} (${escapeHtml(w.contour)})</option>`).join("");
+      if (prev) sel.value = prev;
+    }
+
+    async function loadLeadsForWebinar(webinarId) {
+      const tbody = document.getElementById("leads-table-body");
+      state.currentLeads = [];
+      if (!webinarId) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-8 px-4 text-center text-abiroy-steel text-xs">Выберите вебинар в фильтре выше.</td></tr>`;
+        return;
+      }
+
+      try {
+        const snap = await getDocs(collection(db, "webinars", webinarId, "registrations"));
+        const rows = [];
+        snap.forEach((d) => rows.push({ id: d.id, ...d.data() }));
+        rows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        state.currentLeads = rows;
+
+        if (rows.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="5" class="py-8 px-4 text-center text-abiroy-steel text-xs">На этот вебинар пока никто не зарегистрировался.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = rows.map((r) => `
+          <tr class="hover:bg-abiroy-surface/50">
+            <td class="py-3 px-4 font-semibold text-abiroy-graphite">${escapeHtml(r.name)}</td>
+            <td class="py-3 px-4 text-abiroy-graphite">${escapeHtml(r.company)}</td>
+            <td class="py-3 px-4 text-abiroy-steel">${escapeHtml(r.role)}</td>
+            <td class="py-3 px-4 text-abiroy-graphite font-mono text-xs">${escapeHtml(r.contact)}</td>
+            <td class="py-3 px-4 text-abiroy-steel text-xs">${new Date(r.createdAt || Date.now()).toLocaleString("ru-RU")}</td>
+          </tr>
+        `).join("");
+      } catch (err) {
+        console.error(err);
+        showToast("Ошибка загрузки списка участников", "error");
+      }
+    }
+
+    function exportLeadsToCsv() {
+      if (state.currentLeads.length === 0) {
+        showToast("Нет данных для экспорта", "info");
+        return;
+      }
+      const headers = ["ФИО", "Предприятие", "Должность", "Контакт", "Дата регистрации"];
+      const csvRows = [headers.join(";")];
+      state.currentLeads.forEach((r) => {
+        const vals = [
+          r.name || "",
+          r.company || "",
+          r.role || "",
+          r.contact || "",
+          new Date(r.createdAt || Date.now()).toLocaleString("ru-RU")
+        ].map((v) => `"${String(v).replace(/"/g, '""')}"`);
+        csvRows.push(vals.join(";"));
+      });
+      // UTF-8 BOM для корректного открытия кириллицы в Excel
+      const blob = new Blob(["\uFEFF" + csvRows.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `ABIROY_leads_${Date.now()}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function renderLiveKitSettingsForm() {
+      const cfg = state.livekitConfig || {};
+      document.getElementById("lk-ws-url").value = cfg.wsUrl || "";
+      document.getElementById("lk-api-key").value = cfg.apiKey || "";
+      document.getElementById("lk-api-secret").value = cfg.apiSecret || "";
+      const badge = document.getElementById("lk-config-status");
+      if (cfg.wsUrl && cfg.apiKey && cfg.apiSecret) {
+        badge.textContent = "Подключено";
+        badge.className = "px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider rounded-sm bg-emerald-50 border border-emerald-300 text-emerald-800";
+      } else {
+        badge.textContent = "Не настроено";
+        badge.className = "px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider rounded-sm bg-white border border-abiroy-border text-abiroy-steel";
+      }
+    }
+
+    function switchAdminTab(tabName) {
+      ["sessions", "leads", "livekit"].forEach((t) => {
+        document.getElementById(`admin-tab-${t}`).classList.toggle("hidden", t !== tabName);
+      });
+      document.querySelectorAll(".admin-tab-btn").forEach((btn) => {
+        const active = btn.dataset.adminTab === tabName;
+        btn.className = active
+          ? "admin-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-sm border border-abiroy-graphite bg-abiroy-graphite text-white"
+          : "admin-tab-btn px-4 py-2 text-xs font-bold uppercase tracking-wider rounded-sm border border-abiroy-border bg-white text-abiroy-graphite hover:bg-abiroy-surface";
+      });
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. ОБРАБОТЧИКИ СОБЫТИЙ UI
+    // -------------------------------------------------------------------------
+    document.getElementById("logo-home-btn").addEventListener("click", () => showPortalView(true));
+    document.getElementById("nav-portal-btn").addEventListener("click", () => showPortalView(true));
+    document.getElementById("reg-back-btn").addEventListener("click", () => showPortalView(true));
+
+    // Вход в Админ-панель через PIN
+    function requestAdminAccess() {
+      if (state.isAdmin) {
+        showAdminView();
+        return;
+      }
+      document.getElementById("pin-input").value = "";
+      document.getElementById("pin-error").classList.add("hidden");
+      document.getElementById("pin-modal").classList.remove("hidden");
+      setTimeout(() => document.getElementById("pin-input").focus(), 50);
+    }
+
+    document.getElementById("nav-admin-btn").addEventListener("click", requestAdminAccess);
+    document.getElementById("portal-open-admin-btn").addEventListener("click", requestAdminAccess);
+    document.getElementById("pin-cancel-btn").addEventListener("click", () => {
+      document.getElementById("pin-modal").classList.add("hidden");
+    });
+
+    document.getElementById("pin-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (document.getElementById("pin-input").value.trim() === ADMIN_PIN) {
+        state.isAdmin = true;
+        document.getElementById("pin-modal").classList.add("hidden");
+        showAdminView();
+      } else {
+        document.getElementById("pin-error").classList.remove("hidden");
+      }
+    });
+
+    // Модалка подтверждения
+    document.getElementById("confirm-cancel-btn").addEventListener("click", () => {
+      document.getElementById("confirm-modal").classList.add("hidden");
+      state.confirmCallback = null;
+    });
+    document.getElementById("confirm-ok-btn").addEventListener("click", async () => {
+      document.getElementById("confirm-modal").classList.add("hidden");
+      if (state.confirmCallback) await state.confirmCallback();
+      state.confirmCallback = null;
+    });
+
+    // Фильтры контуров на портале
+    document.querySelectorAll(".contour-filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.portalFilter = btn.dataset.filter;
+        document.querySelectorAll(".contour-filter-btn").forEach((b) => {
+          const active = b.dataset.filter === state.portalFilter;
+          b.className = active
+            ? "contour-filter-btn px-3 py-1.5 text-xs font-bold uppercase tracking-wider rounded-sm border border-abiroy-graphite bg-abiroy-graphite text-white"
+            : "contour-filter-btn px-3 py-1.5 text-xs font-bold uppercase tracking-wider rounded-sm border border-abiroy-border bg-white text-abiroy-graphite hover:bg-abiroy-surface";
+        });
+        renderPortal();
+      });
+    });
+
+    // Форма регистрации участника
+    document.getElementById("registration-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!state.currentEventId) return;
+
+      const payload = {
+        name: document.getElementById("reg-name").value.trim(),
+        company: document.getElementById("reg-company").value.trim(),
+        role: document.getElementById("reg-role").value.trim(),
+        contact: document.getElementById("reg-contact").value.trim(),
+        createdAt: Date.now()
+      };
+
+      try {
+        await addDoc(collection(db, "webinars", state.currentEventId, "registrations"), payload);
+        localStorage.setItem("vibeinair_name", payload.name);
+        localStorage.setItem("vibeinair_company", payload.company);
+
+        document.getElementById("reg-form-container").classList.add("hidden");
+        document.getElementById("reg-success-container").classList.remove("hidden");
+        showToast("Регистрация успешно сохранена", "success");
+      } catch (err) {
+        console.error(err);
+        showToast("Ошибка сохранения регистрации", "error");
+      }
+    });
+
+    document.getElementById("reg-download-ics-btn").addEventListener("click", () => {
+      if (state.currentEventData) downloadIcsFile(state.currentEventData);
+    });
+    document.getElementById("reg-enter-room-btn").addEventListener("click", () => {
+      if (state.currentEventId) showRoomView(state.currentEventId, false);
+    });
+
+    // Форма предвхода в комнату
+    document.getElementById("room-gate-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("gate-name-input").value.trim();
+      const company = document.getElementById("gate-company-input").value.trim();
+      if (!name) return;
+      state.participantName = name;
+      state.participantCompany = company;
+      localStorage.setItem("vibeinair_name", name);
+      localStorage.setItem("vibeinair_company", company);
+      document.getElementById("room-name-gate").classList.add("hidden");
+      document.getElementById("room-workspace").classList.remove("hidden");
+      await startRoomSession();
+    });
+
+    // Кнопки управления в комнате
+    document.getElementById("btn-mic").addEventListener("click", async () => {
+      if (!state.lkRoom) return;
+      try {
+        state.micEnabled = !state.micEnabled;
+        await state.lkRoom.localParticipant.setMicrophoneEnabled(state.micEnabled);
+        updateRoomControlsUI();
+        renderLiveKitStage();
+      } catch (e) {
+        state.micEnabled = false;
+        showToast("Нет доступа к микрофону", "error");
+      }
+    });
+
+    document.getElementById("btn-cam").addEventListener("click", async () => {
+      if (!state.lkRoom) return;
+      try {
+        state.camEnabled = !state.camEnabled;
+        await state.lkRoom.localParticipant.setCameraEnabled(state.camEnabled);
+        updateRoomControlsUI();
+        renderLiveKitStage();
+      } catch (e) {
+        state.camEnabled = false;
+        showToast("Нет доступа к камере", "error");
+      }
+    });
+
+    document.getElementById("btn-screen").addEventListener("click", async () => {
+      if (!state.lkRoom) return;
+      try {
+        state.screenEnabled = !state.screenEnabled;
+        await state.lkRoom.localParticipant.setScreenShareEnabled(state.screenEnabled);
+        updateRoomControlsUI();
+        renderLiveKitStage();
+      } catch (e) {
+        state.screenEnabled = false;
+        updateRoomControlsUI();
+      }
+    });
+
+    document.getElementById("btn-raise-hand").addEventListener("click", async () => {
+      if (!state.user || !state.roomId) return;
+      const handRef = doc(db, "webinars", state.roomId, "hands", state.user.uid);
+      if (!state.handRaised) {
+        state.handRaised = true;
+        await setDoc(handRef, {
+          name: state.participantName || "Участник",
+          company: state.participantCompany || "",
+          status: "waiting",
+          createdAt: Date.now()
+        });
+        showToast("Запрос на слово отправлен модератору", "info");
+      } else {
+        state.handRaised = false;
+        await deleteDoc(handRef);
+        showToast("Запрос отменён", "info");
+      }
+      updateRoomControlsUI();
+    });
+
+    document.getElementById("btn-copy-room-link").addEventListener("click", () => {
+      const link = buildUrl({ event: state.roomId });
+      copyToClipboard(link);
+      showToast("Ссылка на регистрацию скопирована", "success");
+    });
+
+    document.getElementById("btn-leave-room").addEventListener("click", () => showPortalView(true));
+
+    document.getElementById("room-toggle-sidebar-btn").addEventListener("click", () => {
+      document.getElementById("room-sidebar").classList.toggle("hidden");
+    });
+
+    // Вкладки Чат / Вопросы
+    document.getElementById("tab-chat-btn").addEventListener("click", () => {
+      document.getElementById("panel-chat").classList.remove("hidden");
+      document.getElementById("panel-qa").classList.add("hidden");
+      document.getElementById("tab-chat-btn").className = "py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-abiroy-red text-abiroy-graphite bg-white";
+      document.getElementById("tab-qa-btn").className = "py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-transparent text-abiroy-steel bg-abiroy-surface";
+    });
+    document.getElementById("tab-qa-btn").addEventListener("click", () => {
+      document.getElementById("panel-qa").classList.remove("hidden");
+      document.getElementById("panel-chat").classList.add("hidden");
+      document.getElementById("tab-qa-btn").className = "py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-abiroy-red text-abiroy-graphite bg-white";
+      document.getElementById("tab-chat-btn").className = "py-3 text-xs font-bold uppercase tracking-wider border-b-2 border-transparent text-abiroy-steel bg-abiroy-surface";
+    });
+
+    // Отправка в чат и в вопросы
+    document.getElementById("chat-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("chat-input");
+      const text = input.value.trim();
+      if (!text || !state.roomId) return;
+      input.value = "";
+      await addDoc(collection(db, "webinars", state.roomId, "chat"), {
+        senderName: state.participantName || "Участник",
+        text,
+        createdAt: Date.now()
+      });
+    });
+
+    document.getElementById("qa-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("qa-input");
+      const text = input.value.trim();
+      if (!text || !state.roomId) return;
+      input.value = "";
+      await addDoc(collection(db, "webinars", state.roomId, "questions"), {
+        senderName: state.participantCompany ? `${state.participantName} (${state.participantCompany})` : (state.participantName || "Участник"),
+        text,
+        createdAt: Date.now()
+      });
+      showToast("Вопрос отправлен спикеру", "success");
+    });
+
+    // Админка: переключение вкладок
+    document.querySelectorAll(".admin-tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchAdminTab(btn.dataset.adminTab));
+    });
+
+    // Админка: создание вебинара
+    document.getElementById("create-webinar-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        title: document.getElementById("cw-title").value.trim(),
+        contour: document.getElementById("cw-contour").value,
+        datetime: document.getElementById("cw-datetime").value,
+        speaker: document.getElementById("cw-speaker").value.trim(),
+        status: document.getElementById("cw-status").value,
+        description: document.getElementById("cw-desc").value.trim(),
+        createdAt: Date.now()
+      };
+      try {
+        await addDoc(collection(db, "webinars"), payload);
+        e.target.reset();
+        showToast("Вебинар создан", "success");
+      } catch (err) {
+        console.error(err);
+        showToast("Ошибка создания вебинара", "error");
+      }
+    });
+
+    // Админка: фильтр лидов и экспорт CSV
+    document.getElementById("leads-webinar-filter").addEventListener("change", (e) => {
+      loadLeadsForWebinar(e.target.value);
+    });
+    document.getElementById("export-csv-btn").addEventListener("click", exportLeadsToCsv);
+
+    // Админка: сохранение настроек LiveKit
+    document.getElementById("livekit-settings-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const cfg = {
+        wsUrl: document.getElementById("lk-ws-url").value.trim(),
+        apiKey: document.getElementById("lk-api-key").value.trim(),
+        apiSecret: document.getElementById("lk-api-secret").value.trim(),
+        updatedAt: Date.now()
+      };
+      try {
+        await setDoc(doc(db, "settings", "livekit"), cfg);
+        state.livekitConfig = cfg;
+        renderLiveKitSettingsForm();
+        showToast("Настройки LiveKit Cloud сохранены", "success");
+      } catch (err) {
+        console.error(err);
+        showToast("Ошибка сохранения настроек", "error");
+      }
+    });
+
+    // -------------------------------------------------------------------------
+    // 9. ИНИЦИАЛИЗАЦИЯ ПРИЛОЖЕНИЯ (AUTH -> DATA -> ROUTING)
+    // -------------------------------------------------------------------------
+    async function boot() {
+      try {
+        await signInAnonymously(auth);
+      } catch (err) {
+        console.error("Ошибка анонимного входа Firebase:", err);
+        showToast("Включите Anonymous Sign-In в Firebase Authentication", "error");
+      }
+
+      onAuthStateChanged(auth, async (user) => {
+        state.user = user;
+        const pill = document.getElementById("fb-status-pill");
+        if (user) {
+          pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span><span>Firebase активен</span>`;
+        }
+
+        // Загружаем настройки LiveKit
+        onSnapshot(doc(db, "settings", "livekit"), (snap) => {
+          state.livekitConfig = snap.exists() ? snap.data() : null;
+          renderPortal();
+          if (state.isAdmin) renderLiveKitSettingsForm();
+        });
+
+        // Подписываемся на список вебинаров
+        onSnapshot(collection(db, "webinars"), (snap) => {
+          const list = [];
+          snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
+          list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          state.webinars = list;
+          renderPortal();
+          if (state.isAdmin) {
+            renderAdminSessions();
+            populateLeadsFilter();
+          }
+        });
+
+        // Первичная маршрутизация по URL-параметрам
+        const params = new URLSearchParams(window.location.search);
+        const eventId = params.get("event");
+        const roomId = params.get("room");
+        const isSpeaker = params.get("role") === "speaker";
+
+        if (roomId) {
+          showRoomView(roomId, isSpeaker);
+        } else if (eventId) {
+          showRegistrationView(eventId, false);
+        } else {
+          showPortalView(false);
+        }
+      });
+    }
+
+    window.addEventListener("load", boot);
+  </script>
+</body>
+</html>
